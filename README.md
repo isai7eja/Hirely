@@ -513,7 +513,7 @@ Create the database:
 ```bash
 createdb hirely
 # Or seed with provided data:
-psql -d hirely -f seed.sql
+psql -d hirely -f scripts/seed.sql
 ```
 
 ---
