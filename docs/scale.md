@@ -120,7 +120,7 @@ Nothing below is worth doing until this is in place.
 S1 (rotate every leaked secret and move config to env vars, then remove files from git history or at least untrack them), S2, S3, S5, S6, S9. These are cheap, and S1/S3 are real vulnerabilities. Learn: `git filter-repo`, 12-factor config, method-level authorization (`@PreAuthorize`), resource ownership checks.
 
 ### 1.2 Realistic data
-A data generator (script, not `../seed.sql`) with controllable size:
+A data generator (script, not `../scripts/seed.sql`) with controllable size:
 
 | Table | Small | Medium | Large |
 |-------|-------|--------|-------|
