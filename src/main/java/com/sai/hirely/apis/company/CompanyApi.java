@@ -71,11 +71,7 @@ public class CompanyApi {
             @PathVariable("hiringManagerId") Long hiringManagerId
     ) {
         CurrentUser.require(user, AccountType.COMPANY);
-        HiringManager manager = hiringManagerService.findById(hiringManagerId);
-        if (manager.getHiringDepartment() == null || manager.getHiringDepartment().getCompany() == null || !manager.getHiringDepartment().getCompany().getId().equals(user.getId())) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
-        hiringManagerService.deleteHiringManager(hiringManagerId);
+        hiringManagerService.deleteHiringManagerOfCompany(hiringManagerId, user.getId());
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
     }
 

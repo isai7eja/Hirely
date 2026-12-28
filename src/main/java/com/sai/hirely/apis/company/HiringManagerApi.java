@@ -31,9 +31,10 @@ public class HiringManagerApi {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<HiringManagerResponse> getHiringManager(@PathVariable Long id) {
+    public ResponseEntity<HiringManagerResponse> getHiringManager(@AuthenticationPrincipal CustomUserDetails user, @PathVariable Long id) {
+        CurrentUser.require(user, AccountType.HIRING_MANAGER, AccountType.COMPANY);
         return ResponseEntity.status(HttpStatus.OK)
-                .body(hiringManagerMapper.toResponse(hiringManagerService.findById(id)));
+                .body(hiringManagerMapper.toResponse(hiringManagerService.findVisibleTo(id, user)));
     }
 
 

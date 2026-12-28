@@ -18,6 +18,7 @@ import com.sai.hirely.service.email.EmailService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.sai.hirely.security.JobAccess;
 import com.sai.hirely.security.details.AccountType;
 import com.sai.hirely.security.details.CustomUserDetails;
 
@@ -91,20 +92,9 @@ public class JobApplicationService {
                 jobPosting.getCompany().getName());
     }
 
-    public void deleteJobApplication(Long id) throws com.sai.hirely.exceptions.company.EntityNotFoundException {
-        if (!applicationRepo.existsById(id)) {
-            throw new com.sai.hirely.exceptions.company.EntityNotFoundException("JobApplication", id);
-        }
-        applicationRepo.deleteById(id);
-    }
-
     public void deleteJobApplication(Long id, Long candidateId) {
-        JobApplication application = applicationRepo.findById(id)
+        JobApplication application = applicationRepo.findByIdAndCandidateId(id, candidateId)
                 .orElseThrow(() -> new EntityNotFoundException("JobApplication", id));
-        if (!application.getCandidate().getId().equals(candidateId)) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.FORBIDDEN, "You can only withdraw your own application.");
-        }
         if (application.getStatus() != com.sai.hirely.models.enums.ApplicationStatus.REJECTED) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "You can only delete applications that have been rejected.");
@@ -119,12 +109,8 @@ public class JobApplicationService {
 
     @Transactional(readOnly = true)
     public com.sai.hirely.dto.job.DetailedApplicationResponse getApplicationDetails(Long id, Long candidateId) {
-        JobApplication application = applicationRepo.findById(id)
+        JobApplication application = applicationRepo.findByIdAndCandidateId(id, candidateId)
                 .orElseThrow(() -> new EntityNotFoundException("JobApplication", id));
-        if (!application.getCandidate().getId().equals(candidateId)) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.FORBIDDEN, "You can only view your own application.");
-        }
         JobPosting job = application.getJobPosting();
         int totalApplicants = applicationRepo.countByJobPostingId(job.getId());
         
@@ -224,10 +210,9 @@ public class JobApplicationService {
 
     @Transactional(readOnly = true)
     public void assertCanManageJob(Long jobId, CustomUserDetails user) {
-        JobApplication probe = new JobApplication();
-        probe.setJobPosting(jobPostingRepo.findById(jobId)
-                .orElseThrow(() -> new EntityNotFoundException("JobPosting", jobId)));
-        assertCanManage(probe, user);
+        JobPosting job = jobPostingRepo.findById(jobId)
+                .orElseThrow(() -> new EntityNotFoundException("JobPosting", jobId));
+        JobAccess.assertCanManage(job, user);
     }
 
     @Transactional(readOnly = true)
@@ -247,14 +232,7 @@ public class JobApplicationService {
     }
 
     private void assertCanManage(JobApplication application, CustomUserDetails user) {
-        var job = application.getJobPosting();
-        boolean isCompany = user.getType() == AccountType.COMPANY && job.getCompany().getId().equals(user.getId());
-        boolean isHiringManager = user.getType() == AccountType.HIRING_MANAGER
-                && job.getHiringManager() != null && job.getHiringManager().getId().equals(user.getId());
-        if (!isCompany && !isHiringManager) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.FORBIDDEN, "You cannot manage applications for this job.");
-        }
+        JobAccess.assertCanManage(application.getJobPosting(), user);
     }
 
     private String notificationTitle(ApplicationStatus status) {

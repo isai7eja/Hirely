@@ -10,6 +10,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.sai.hirely.exceptions.company.EntityNotFoundException;
+import com.sai.hirely.security.details.AccountType;
+import com.sai.hirely.security.details.CustomUserDetails;
 
 @Service
 public class HiringManagerService {
@@ -31,6 +33,22 @@ public class HiringManagerService {
         return hiringManagerRepo.findById(id).orElseThrow(
                 () -> new EntityNotFoundException("HiringManager", id)
         );
+    }
+
+    /**
+     * A hiring manager the caller may see: a company sees managers in its own departments,
+     * a hiring manager sees only themselves. Anything else is "not found".
+     */
+    @Transactional(readOnly = true)
+    public HiringManager findVisibleTo(Long id, CustomUserDetails user) throws EntityNotFoundException {
+        if (user.getType() == AccountType.COMPANY) {
+            return hiringManagerRepo.findByIdAndHiringDepartmentCompanyId(id, user.getId())
+                    .orElseThrow(() -> new EntityNotFoundException("HiringManager", id));
+        }
+        if (user.getType() == AccountType.HIRING_MANAGER && user.getId().equals(id)) {
+            return findById(id);
+        }
+        throw new EntityNotFoundException("HiringManager", id);
     }
 
     @Transactional
@@ -56,11 +74,22 @@ public class HiringManagerService {
         manager.setEmail(request.email());
 
         if (request.departmentId() != null && (manager.getHiringDepartment() == null || !manager.getHiringDepartment().getId().equals(request.departmentId()))) {
-            Department department = departmentService.findById(request.departmentId());
+            // A manager may only move between departments of their own company, never into another company.
+            if (manager.getHiringDepartment() == null || manager.getHiringDepartment().getCompany() == null) {
+                throw new EntityNotFoundException("Department", request.departmentId());
+            }
+            Department department = departmentService.findOwned(request.departmentId(), manager.getHiringDepartment().getCompany().getId());
             manager.setHiringDepartment(department);
         }
         
         return manager;
+    }
+
+    /** Removes a manager only if their department belongs to the given company. */
+    @Transactional
+    public void deleteHiringManagerOfCompany(Long id, Long companyId) throws EntityNotFoundException {
+        hiringManagerRepo.delete(hiringManagerRepo.findByIdAndHiringDepartmentCompanyId(id, companyId)
+                .orElseThrow(() -> new EntityNotFoundException("HiringManager", id)));
     }
 
     @Transactional

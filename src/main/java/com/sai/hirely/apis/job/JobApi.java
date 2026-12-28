@@ -78,8 +78,9 @@ public class JobApi {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteJobPosting(@PathVariable Long id) {
-        postingService.deleteJobPosting(id);
+    public ResponseEntity<Void> deleteJobPosting(@AuthenticationPrincipal CustomUserDetails user, @PathVariable Long id) {
+        CurrentUser.require(user, AccountType.COMPANY, AccountType.HIRING_MANAGER);
+        postingService.deleteJobPosting(id, user);
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
     }
 }

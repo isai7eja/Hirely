@@ -9,6 +9,9 @@ import java.util.List;
 
 @Repository
 public interface JobApplicationRepo extends JpaRepository<JobApplication,Long> {
+    // Ownership-scoped lookup: someone else's application is "not found".
+    java.util.Optional<JobApplication> findByIdAndCandidateId(Long id, Long candidateId);
+
     @Query("""
             select app from JobApplication app
             join fetch app.jobPosting job

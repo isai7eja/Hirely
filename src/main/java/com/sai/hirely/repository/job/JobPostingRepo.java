@@ -48,4 +48,10 @@ public interface JobPostingRepo extends JpaRepository<JobPosting,Long>,
     List<JobPosting> findWholeObjectGraphByHiringManagerId(Long hiringManagerId);
 
     Page<JobPosting> findByCompanyId(@Param("companyId") Long companyId, Pageable pageable);
+
+    // Ownership-scoped lookups: the caller's id is part of the WHERE clause, so a row that
+    // belongs to someone else is simply "not found".
+    Optional<JobPosting> findByIdAndCompanyId(Long id, Long companyId);
+
+    Optional<JobPosting> findByIdAndHiringManagerId(Long id, Long hiringManagerId);
 }
