@@ -10,6 +10,8 @@ import java.util.List;
 
 @Repository
 public interface DepartmentRepo extends JpaRepository<Department, Long> {
+    java.util.Optional<Department> findByIdAndCompanyId(Long id, Long companyId);
+
     @Query("""
             select new com.sai.hirely.dto.catalog.CatalogDepartmentItem(
                 department.id, department.name, company.id, company.name

@@ -32,12 +32,19 @@ public class SecurityConfig {
         http.cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
+                        // Rule order matters: the first match wins, so keep specific rules above broader ones.
+                        // Every route must be listed here; anything unlisted is denied (see the last line).
                         .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/login/**", "/signup/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/migrate-pass").permitAll()
+                        // companies: public reads, everything else COMPANY (ownership is enforced in the controller/service)
                         .requestMatchers("/api/companies/me/**").hasRole("COMPANY")
+                        .requestMatchers(GET, "/api/companies", "/api/companies/*").permitAll()
+                        .requestMatchers("/api/companies/*").hasRole("COMPANY")
+                        .requestMatchers("/api/departments/**").hasRole("COMPANY")
+                        // candidate self-service
                         .requestMatchers("/api/candidates/**").hasRole("CANDIDATE")
                         .requestMatchers("/api/candidate-skills/**").hasRole("CANDIDATE")
                         .requestMatchers("/api/candidate-experiences/**").hasRole("CANDIDATE")
@@ -45,17 +52,21 @@ public class SecurityConfig {
                         .requestMatchers("/api/notifications/**").hasRole("CANDIDATE")
                         .requestMatchers("/api/apply/**").hasRole("CANDIDATE")
                         .requestMatchers("/api/applications/me/**").hasRole("CANDIDATE")
-                        .requestMatchers("/api/applications/job/**").hasAnyRole("HIRING_MANAGER", "COMPANY")
-                        .requestMatchers("/api/applications/*").hasAnyRole("HIRING_MANAGER", "COMPANY")
+                        // applications for a job (and their resumes): the job's company / hiring manager
+                        .requestMatchers("/api/applications/**").hasAnyRole("HIRING_MANAGER", "COMPANY")
+                        // job postings: public reads, COMPANY / HIRING_MANAGER writes
                         .requestMatchers("/api/post-job/mine").hasAnyRole("HIRING_MANAGER", "COMPANY")
-                        .requestMatchers("/api/hiring-managers/**").hasAnyRole("HIRING_MANAGER", "COMPANY")
-                        .requestMatchers(GET, "/api/catalog/**", "/api/skills").permitAll()
-                        .requestMatchers(GET, "/api/companies", "/api/companies/*").permitAll()
-                        .requestMatchers(GET, "/api/company-reviews/company/*").permitAll()
-                        .requestMatchers("/api/company-reviews/**").hasRole("CANDIDATE")
                         .requestMatchers(GET, "/api/post-job/filter", "/api/post-job/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/post-job/filter").permitAll()
-                        .anyRequest().authenticated())
+                        .requestMatchers(HttpMethod.POST, "/api/post-job").hasAnyRole("HIRING_MANAGER", "COMPANY")
+                        .requestMatchers(HttpMethod.DELETE, "/api/post-job/*").hasAnyRole("HIRING_MANAGER", "COMPANY")
+                        .requestMatchers("/api/hiring-managers/**").hasAnyRole("HIRING_MANAGER", "COMPANY")
+                        // public catalogue and reviews
+                        .requestMatchers(GET, "/api/catalog/**", "/api/skills").permitAll()
+                        .requestMatchers(GET, "/api/company-reviews/company/*").permitAll()
+                        .requestMatchers("/api/company-reviews/**").hasRole("CANDIDATE")
+                        // deny by default: a route someone forgot to list is closed, not open to every logged-in account
+                        .anyRequest().denyAll())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();

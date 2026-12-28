@@ -157,11 +157,18 @@ public class JobPostingService {
         return postingRepo.findWholeObjectGraphByHiringManagerId(hiringManagerId);
     }
 
+    /**
+     * Deletes a job only if the caller manages it (owning company, or the assigned hiring manager).
+     * The caller's id is part of the query, so someone else's job is reported as "not found".
+     * Loads then deletes (not a bulk delete) so cascades to applications and skills still run.
+     */
     @Transactional
-    public void deleteJobPosting(Long id) throws EntityNotFoundException {
-        if (!postingRepo.existsById(id)) {
-            throw new EntityNotFoundException("JobPosting", id);
-        }
-        postingRepo.deleteById(id);
+    public void deleteJobPosting(Long id, com.sai.hirely.security.details.CustomUserDetails user) throws EntityNotFoundException {
+        java.util.Optional<JobPosting> job = switch (user.getType()) {
+            case COMPANY -> postingRepo.findByIdAndCompanyId(id, user.getId());
+            case HIRING_MANAGER -> postingRepo.findByIdAndHiringManagerId(id, user.getId());
+            default -> java.util.Optional.empty();
+        };
+        postingRepo.delete(job.orElseThrow(() -> new EntityNotFoundException("JobPosting", id)));
     }
 }

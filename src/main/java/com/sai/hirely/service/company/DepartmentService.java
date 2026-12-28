@@ -36,24 +36,25 @@ public class DepartmentService {
         return departmentRepo.save(entity);
     }
 
+    /** A department that belongs to the given company; anyone else's department is "not found". */
+    @Transactional(readOnly = true)
+    public Department findOwned(Long id, Long companyId) throws EntityNotFoundException {
+        return departmentRepo.findByIdAndCompanyId(id, companyId).orElseThrow(
+                () -> new EntityNotFoundException("Department", id)
+        );
+    }
+
+    /** Renames a department. The owning company cannot be changed through this call. */
     @Transactional
-    public Department updateDepartment(Long id, DepartmentRequest request) throws EntityNotFoundException {
-        Department department = findById(id);
+    public Department updateDepartment(Long id, Long companyId, DepartmentRequest request) throws EntityNotFoundException {
+        Department department = findOwned(id, companyId);
         department.setName(request.name());
-        
-        if (request.companyId() != null && (department.getCompany() == null || !department.getCompany().getId().equals(request.companyId()))) {
-            Company company = companyService.findById(request.companyId());
-            department.setCompany(company);
-        }
-        
         return department;
     }
 
+    /** Loads then deletes (not a bulk delete) so the cascade to the department's hiring managers still runs. */
     @Transactional
-    public void deleteDepartment(Long id) throws EntityNotFoundException {
-        if (!departmentRepo.existsById(id)) {
-            throw new EntityNotFoundException("Department", id);
-        }
-        departmentRepo.deleteById(id);
+    public void deleteDepartment(Long id, Long companyId) throws EntityNotFoundException {
+        departmentRepo.delete(findOwned(id, companyId));
     }
 }
