@@ -4,6 +4,8 @@ import com.sai.hirely.security.details.AccountType;
 import com.sai.hirely.security.details.CustomUserDetails;
 import com.sai.hirely.security.details.UserDetailsServiceFactory;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,8 +39,19 @@ public class JwtFilter extends OncePerRequestFilter {
             return;
         }
         String token = auth.substring(7);
-        String userName = jwtService.extractClaim(token, Claims::getSubject);
-        String type = jwtService.extractClaim(token, claims -> claims.get("type",String.class));
+        String userName;
+        String type;
+        try {
+            userName = jwtService.extractClaim(token, Claims::getSubject);
+            type = jwtService.extractClaim(token, claims -> claims.get("type",String.class));
+        } catch (ExpiredJwtException e) {
+            // Routine with short-lived access tokens: the client answers this 401 by calling /auth/refresh.
+            writeUnauthorized(httpResponse, "token_expired");
+            return;
+        } catch (JwtException | IllegalArgumentException e) {
+            writeUnauthorized(httpResponse, "invalid_token");
+            return;
+        }
 
         if(userName != null && SecurityContextHolder.getContext().getAuthentication()==null && type!=null) {
             try {
@@ -60,5 +73,11 @@ public class JwtFilter extends OncePerRequestFilter {
         }
         filterChain.doFilter(httpRequest,httpResponse);
 
+    }
+
+    private static void writeUnauthorized(HttpServletResponse res, String code) throws IOException {
+        res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        res.setContentType("application/json");
+        res.getWriter().write("{\"error\": \"" + code + "\"}");
     }
 }

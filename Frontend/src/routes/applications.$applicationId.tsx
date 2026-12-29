@@ -1,5 +1,6 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { sessionHasRole } from "@/lib/api";
 import { getApplicationDetails, type DetailedApplication } from "@/lib/api";
 import { ChevronLeft, Building2, MapPin, Briefcase, IndianRupee, Clock, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -7,10 +8,8 @@ import MDEditor from "@uiw/react-md-editor";
 import { useTheme } from "@/lib/theme";
 
 export const Route = createFileRoute("/applications/$applicationId")({
-  beforeLoad: () => { if (typeof window === "undefined") return;
-    const token = localStorage.getItem("hirely-token");
-    const role = localStorage.getItem("hirely-role");
-    if (!token || role !== "candidate") {
+  beforeLoad: async () => { if (typeof window === "undefined") return;
+    if (!(await sessionHasRole(["candidate"]))) {
       throw redirect({ to: "/signin" });
     }
   },

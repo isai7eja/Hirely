@@ -1,5 +1,6 @@
 import { createFileRoute, Link, Navigate, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { sessionHasRole } from "@/lib/api";
 import { useRole } from "@/lib/role";
 import {
   getCurrentHiringManager,
@@ -10,10 +11,8 @@ import {
 import type { Job } from "@/types";
 
 export const Route = createFileRoute("/hiring/")({
-  beforeLoad: () => { if (typeof window === "undefined") return;
-    const token = localStorage.getItem("hirely-token");
-    const role = localStorage.getItem("hirely-role");
-    if (!token || (role !== "hiring" && role !== "company")) {
+  beforeLoad: async () => { if (typeof window === "undefined") return;
+    if (!(await sessionHasRole(["hiring", "company"]))) {
       throw redirect({ to: "/signin" });
     }
   },

@@ -1,5 +1,6 @@
 import { createFileRoute, Navigate, redirect, Link, useNavigate } from "@tanstack/react-router";
 import { Wallet, Briefcase, Trash2 } from "lucide-react";
+import { sessionHasRole } from "@/lib/api";
 import { toast } from "sonner";
 import { useRole } from "@/lib/role";
 import { useEffect, useState } from "react";
@@ -30,10 +31,8 @@ import {
 import type { Job, Company } from "@/types";
 
 export const Route = createFileRoute("/dashboard")({
-  beforeLoad: () => { if (typeof window === "undefined") return;
-    const token = localStorage.getItem("hirely-token");
-    const role = localStorage.getItem("hirely-role");
-    if (!token || role !== "candidate") {
+  beforeLoad: async () => { if (typeof window === "undefined") return;
+    if (!(await sessionHasRole(["candidate"]))) {
       throw redirect({ to: "/signin" });
     }
   },

@@ -17,19 +17,22 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 public class CandidateLoginApi {
     private final JwtService jwtService;
+    private final com.sai.hirely.security.refresh.AuthSessionService sessions;
     private final DaoAuthenticationProvider authProvider;
 
     private final com.sai.hirely.service.candidate.CandidateService candidateService;
     private final com.sai.hirely.service.candidate.CandidateSkillService candidateSkillService;
     private final com.sai.hirely.mappers.CandidateMapper candidateMapper;
 
-    public CandidateLoginApi(JwtService jwtService,
+    public CandidateLoginApi(com.sai.hirely.security.refresh.AuthSessionService sessions,
+            JwtService jwtService,
             @Qualifier("candidateDetailsService") UserDetailsService userDetailsService,
             @Qualifier("candidateAuthenticationProvider") DaoAuthenticationProvider authManager,
             com.sai.hirely.service.candidate.CandidateService candidateService,
             com.sai.hirely.service.candidate.CandidateSkillService candidateSkillService,
             com.sai.hirely.mappers.CandidateMapper candidateMapper) {
         this.jwtService = jwtService;
+        this.sessions = sessions;
         this.authProvider = authManager;
         this.candidateService = candidateService;
         this.candidateSkillService = candidateSkillService;
@@ -38,16 +41,17 @@ public class CandidateLoginApi {
 
     @PostMapping("/login/candidate")
     public ResponseEntity<AuthenticationResponse> candidateLogin(
-            @Valid @RequestBody AuthenticationRequest request) {
+            @Valid @RequestBody AuthenticationRequest request,
+            jakarta.servlet.http.HttpServletResponse response) {
         Authentication auth = authProvider.authenticate(new UsernamePasswordAuthenticationToken(
                 request.username(), request.password()));
-        String token = jwtService.generateToken((CustomUserDetails) auth.getPrincipal());
-        return ResponseEntity.status(HttpStatus.OK).body(new AuthenticationResponse(token, request.username()));
+        return ResponseEntity.ok(sessions.start((CustomUserDetails) auth.getPrincipal(), response));
     }
 
     @PostMapping("/signup/candidate")
     public ResponseEntity<AuthenticationResponse> candidateSignUp(
-            @RequestBody com.sai.hirely.dto.auth.CandidateSignupRequest request) {
+            @RequestBody com.sai.hirely.dto.auth.CandidateSignupRequest request,
+            jakarta.servlet.http.HttpServletResponse response) {
         com.sai.hirely.models.candidate.Candidate savedCandidate = candidateService.addCandidate(candidateMapper.toEntity(request));
         candidateSkillService.addExistingSkillIds(savedCandidate.getId(), request.skillsList());
         CustomUserDetails userDetails = new CustomUserDetails(
@@ -57,8 +61,7 @@ public class CandidateLoginApi {
                 java.util.Collections.singletonList(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE")),
                 com.sai.hirely.security.details.AccountType.CANDIDATE
         );
-        String token = jwtService.generateToken(userDetails);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new AuthenticationResponse(token, savedCandidate.getEmail()));
+                .body(sessions.start(userDetails, response));
     }
 }
