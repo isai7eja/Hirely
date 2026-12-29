@@ -5,6 +5,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
@@ -37,6 +39,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/login/**", "/signup/**").permitAll()
+                        .requestMatchers("/auth/refresh", "/auth/logout").permitAll()   // authenticated by the refresh cookie, not a JWT
+                        .requestMatchers("/auth/logout-all").authenticated()                // needs a valid access token (denyAll() would otherwise close it)
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/migrate-pass").permitAll()
                         // companies: public reads, everything else COMPANY (ownership is enforced in the controller/service)
@@ -67,6 +71,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/company-reviews/**").hasRole("CANDIDATE")
                         // deny by default: a route someone forgot to list is closed, not open to every logged-in account
                         .anyRequest().denyAll())
+                // No/invalid credentials -> 401 (so the client can tell "sign in / refresh" from 403 "not allowed").
+                .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();

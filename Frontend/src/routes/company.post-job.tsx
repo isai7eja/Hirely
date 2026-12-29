@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
+import { sessionHasRole } from "@/lib/api";
 import { toast } from "sonner";
 import { getCatalog, createJobPosting } from "@/lib/api";
 import MDEditor from "@uiw/react-md-editor";
@@ -8,10 +9,8 @@ import { formatErrorMessage } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 
 export const Route = createFileRoute("/company/post-job")({
-  beforeLoad: () => { if (typeof window === "undefined") return;
-    const token = localStorage.getItem("hirely-token");
-    const role = localStorage.getItem("hirely-role");
-    if (!token || (role !== "company" && role !== "hiring")) {
+  beforeLoad: async () => { if (typeof window === "undefined") return;
+    if (!(await sessionHasRole(["hiring", "company"]))) {
       throw redirect({ to: "/signin" });
     }
   },

@@ -1,5 +1,6 @@
 import { createFileRoute, Link, Navigate, redirect } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight, Eye, Download, X, Mail, MapPin, Plus, Trash2, Upload, Briefcase, Award, FileText } from "lucide-react";
+import { sessionHasRole } from "@/lib/api";
 import { useRole } from "@/lib/role";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -26,10 +27,8 @@ import {
 } from "@/lib/api";
 
 export const Route = createFileRoute("/profile")({
-  beforeLoad: () => { if (typeof window === "undefined") return;
-    const token = localStorage.getItem("hirely-token");
-    const role = localStorage.getItem("hirely-role");
-    if (!token || role !== "candidate") {
+  beforeLoad: async () => { if (typeof window === "undefined") return;
+    if (!(await sessionHasRole(["candidate"]))) {
       throw redirect({ to: "/signin" });
     }
   },

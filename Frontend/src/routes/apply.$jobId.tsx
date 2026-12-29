@@ -1,5 +1,6 @@
 import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
 import { CheckCircle2, Flag } from "lucide-react";
+import { sessionHasRole } from "@/lib/api";
 import { useEffect, useState } from "react";
 import {
   applyToJob,
@@ -13,10 +14,8 @@ import {
 } from "@/lib/api";
 
 export const Route = createFileRoute("/apply/$jobId")({
-  beforeLoad: () => { if (typeof window === "undefined") return;
-    const token = localStorage.getItem("hirely-token");
-    const role = localStorage.getItem("hirely-role");
-    if (!token || role !== "candidate") {
+  beforeLoad: async () => { if (typeof window === "undefined") return;
+    if (!(await sessionHasRole(["candidate"]))) {
       throw redirect({ to: "/signin" });
     }
   },

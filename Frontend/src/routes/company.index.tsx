@@ -1,5 +1,6 @@
 import { createFileRoute, Link, Navigate, redirect } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
+import { sessionHasRole } from "@/lib/api";
 import { useRole } from "@/lib/role";
 import {
   AlertDialog,
@@ -27,10 +28,8 @@ import type { Job } from "@/types";
 import { Plus, Trash2 } from "lucide-react";
 
 export const Route = createFileRoute("/company/")({
-  beforeLoad: () => { if (typeof window === "undefined") return;
-    const token = localStorage.getItem("hirely-token");
-    const role = localStorage.getItem("hirely-role");
-    if (!token || role !== "company") {
+  beforeLoad: async () => { if (typeof window === "undefined") return;
+    if (!(await sessionHasRole(["company"]))) {
       throw redirect({ to: "/signin" });
     }
   },

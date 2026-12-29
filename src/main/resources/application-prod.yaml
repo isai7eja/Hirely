@@ -37,6 +37,11 @@ spring:
         order_updates: true
         jdbc:
           batch_size: 25
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
   servlet:
     multipart:
       enabled: true
@@ -70,7 +75,16 @@ app:
         - image/webp
   jwt:
     secret-base64: ${JWT_SECRET_BASE64}
-    expirationMs: 86400000
+    expirationMs: 900000   # access token: short-lived; sessions are kept alive by the refresh token
+  refresh:
+    ttl-days: 7            # absolute lifetime of a login session (not sliding)
+    reuse-grace-seconds: 10  # a just-used token replayed inside this window is rejected but does not revoke the family
+    cookie:
+      name: hirely_rt
+      path: /auth
+      secure: true
+      same-site: ${REFRESH_COOKIE_SAMESITE:Lax}
+      domain: ${REFRESH_COOKIE_DOMAIN:}
 
 logging:
   level:

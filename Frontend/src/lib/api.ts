@@ -2,6 +2,123 @@ import type { Company, Job } from "@/types";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8081";
 
+// ---------------------------------------------------------------------------------------------
+// Session. The short-lived access token is kept in memory only (a page reload drops it; an XSS bug
+// cannot copy it out of localStorage). The long-lived refresh token is an httpOnly cookie the browser
+// sends to /auth/refresh by itself. "hirely-role" in localStorage is only a UI hint, not a credential.
+// ---------------------------------------------------------------------------------------------
+const ROLE_KEY = "hirely-role";
+let accessToken: string | null = null;
+let refreshInFlight: Promise<RefreshResult> | null = null;
+
+type RefreshResult = "ok" | "denied" | "unreachable";
+
+function emitAuthChange() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("hirely-auth-change"));
+}
+
+function tokenExpired(token: string, skewMs = 10_000): boolean {
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1] ?? ""));
+    return typeof payload.exp !== "number" || payload.exp * 1000 - skewMs < Date.now();
+  } catch {
+    return true;
+  }
+}
+
+/** Forget the session in this browser (does not tell the server; see signOut). */
+export function clearSession() {
+  accessToken = null;
+  if (typeof window !== "undefined") {
+    localStorage.removeItem(ROLE_KEY);
+    localStorage.removeItem("hirely-token"); // legacy key from before refresh tokens
+  }
+  emitAuthChange();
+}
+
+/**
+ * Trade the refresh cookie for a new access token. Single-flight: concurrent callers share one request,
+ * which matters because the server rotates the cookie on every use.
+ */
+export function refreshSession(): Promise<RefreshResult> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async (): Promise<RefreshResult> => {
+      try {
+        const res = await fetch(`${API_URL}/auth/refresh`, { method: "POST", credentials: "include" });
+        if (res.status === 401 || res.status === 403) return "denied";
+        if (!res.ok) return "unreachable";
+        const body = await res.json();
+        accessToken = body.token;
+        return "ok";
+      } catch {
+        return "unreachable";
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+  }
+  return refreshInFlight;
+}
+
+/** True if there is a usable access token, refreshing from the cookie when needed (e.g. after a reload). */
+export async function ensureSession(): Promise<boolean> {
+  if (accessToken && !tokenExpired(accessToken)) return true;
+  return (await refreshSession()) === "ok";
+}
+
+/** Route guard helper: right role hint AND a live session. */
+export async function sessionHasRole(roles: Array<"candidate" | "hiring" | "company">): Promise<boolean> {
+  if (typeof window === "undefined") return true;
+  const role = localStorage.getItem(ROLE_KEY) as "candidate" | "hiring" | "company" | null;
+  if (!role || !roles.includes(role)) return false;
+  return ensureSession();
+}
+
+/** Sign out this device: revoke the refresh token server-side, then forget locally. */
+export async function signOut() {
+  try {
+    await fetch(`${API_URL}/auth/logout`, { method: "POST", credentials: "include" });
+  } catch {
+    // Offline: still clear locally. The server-side token simply expires on its own.
+  }
+  clearSession();
+}
+
+/** Sign out every device of this account. */
+export async function signOutEverywhere() {
+  try {
+    await authedFetch("/auth/logout-all", { method: "POST" });
+  } finally {
+    clearSession();
+  }
+}
+
+// login/signup/refresh/logout are not retried through the refresh flow
+const AUTH_PATH = /^\/(login|signup|auth\/(refresh|logout))(\/|$)/;
+
+/** fetch() with the bearer token, the cookie jar, and one transparent refresh-and-retry on 401. */
+async function authedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const send = () => {
+    const headers = new Headers(init.headers);
+    if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+    return fetch(`${API_URL}${path}`, { ...init, headers, credentials: "include" });
+  };
+  let response = await send();
+  if (response.status === 401 && !AUTH_PATH.test(path)) {
+    const result = await refreshSession();
+    if (result === "ok") {
+      response = await send();
+    }
+    if (response.status === 401 && result !== "unreachable") {
+      clearSession();
+      if (typeof window !== "undefined" && !["/signin", "/signup", "/"].includes(window.location.pathname)) {
+        window.location.href = "/signin";
+      }
+    }
+  }
+  return response;
+}
+
 export function slugify(value: string) {
   return value
     .toLowerCase()
@@ -104,11 +221,8 @@ export function formatErrorMessage(err: unknown, fallback = "An error occurred")
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = typeof window !== "undefined" ? localStorage.getItem("hirely-token") : null;
   const isFormData = init?.body instanceof FormData;
-  const headers: Record<string, string> = {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
+  const headers: Record<string, string> = {};
   if (!isFormData) {
     headers["Content-Type"] = "application/json";
   }
@@ -118,23 +232,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, {
-      ...init,
-      headers,
-    });
+    response = await authedFetch(path, { ...init, headers });
   } catch (err) {
     throw new Error(
       "Unable to connect to the server. Please try again later.",
     );
-  }
-
-  if ((response.status === 401 || response.status === 403) && typeof window !== "undefined") {
-    localStorage.removeItem("hirely-token");
-    localStorage.removeItem("hirely-role");
-    window.dispatchEvent(new Event("hirely-auth-change"));
-    if (window.location.pathname !== "/signin" && window.location.pathname !== "/signup" && window.location.pathname !== "/") {
-      window.location.href = "/signin";
-    }
   }
 
   if (!response.ok) {
@@ -162,8 +264,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function currentUserId(): number | null {
-  if (typeof window === "undefined") return null;
-  const token = localStorage.getItem("hirely-token");
+  const token = accessToken;
   if (!token) return null;
   try {
     const payload = JSON.parse(atob(token.split(".")[1]));
@@ -174,8 +275,7 @@ export function currentUserId(): number | null {
 }
 
 export function currentUserRole(): "candidate" | "hiring" | "company" | null {
-  if (typeof window === "undefined") return null;
-  const token = localStorage.getItem("hirely-token");
+  const token = accessToken;
   if (!token) return null;
   try {
     const payload = JSON.parse(atob(token.split(".")[1]));
@@ -201,7 +301,7 @@ export async function authenticate(
     method: "POST",
     body: JSON.stringify(data),
   });
-  localStorage.setItem("hirely-token", result.token);
+  accessToken = result.token;
   
   try {
     const payload = JSON.parse(atob(result.token.split(".")[1]));
@@ -539,10 +639,7 @@ export async function deleteResume(id: number) {
 }
 
 export async function fetchResumeBlobUrl(id: number) {
-  const token = typeof window !== "undefined" ? localStorage.getItem("hirely-token") : null;
-  const response = await fetch(`${API_URL}/api/files/upload/resume/${id}/download`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const response = await authedFetch(`/api/files/upload/resume/${id}/download`);
   if (!response.ok) {
     throw new Error("Failed to download resume");
   }
@@ -634,12 +731,7 @@ export async function getApplicationDetails(applicationId: number) {
 }
 
 export async function downloadApplicationResumeBlob(applicationId: number): Promise<Blob> {
-  const token = typeof window !== "undefined" ? localStorage.getItem("hirely-token") : null;
-  const response = await fetch(`${API_URL}/api/applications/${applicationId}/resume/download`, {
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
+  const response = await authedFetch(`/api/applications/${applicationId}/resume/download`);
   if (!response.ok) {
     throw new Error("Failed to download resume");
   }
