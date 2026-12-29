@@ -83,3 +83,4 @@ Request flow: controller → service → repository → entity, with DTOs + MapS
 - Prefer small, focused changes; this codebase has almost no tests, so state how you verified a change (or that you couldn't).
 - Database changes are destructive in ways that are hard to undo (`ddl-auto: update`, `seed.sql` truncates). Confirm the target database before running anything against it.
 - Keep `docs/` accurate when behaviour changes. Where code and docs disagree, the code wins; fix the doc.
+- **Before branching or checking out any branch, sync with the remote.** `git fetch origin`, then make sure the local branch you start from or switch to is at the same commit as its `origin/` counterpart (`git rev-parse <branch> origin/<branch>`; fast-forward if behind). Create feature branches from the up-to-date `origin/release/v2`, not a stale local copy. Branches here move through PRs (`release/v2` is the PR base, not `main`), so a stale base is what produces avoidable merge conflicts.
