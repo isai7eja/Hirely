@@ -115,3 +115,9 @@ jacoco.exec
 # ==========================
 .directory
 .fuse_hidden*
+# ==========================
+# Secrets, local data and uploads (never commit)
+# ==========================
+application.local.yaml
+*.db
+uploads/
