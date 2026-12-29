@@ -64,14 +64,6 @@ public class JobApi {
         return ResponseEntity.status(HttpStatus.OK)
                 .body(jobPostingMapper.toResponse(postingService.findFullJobDetails(jobId)));
     }
-    @GetMapping("/filter")
-    public Page<JobCard> getPage(
-            @RequestBody JobFilterRequest filterRequest,
-            Pageable pageable
-            ) {
-        return postingService.getPage(filterRequest,pageable);
-    }
-
     @PostMapping("/filter")
     public Page<JobCard> postFilter(@RequestBody JobFilterRequest filterRequest, Pageable pageable) {
         return postingService.getPage(filterRequest, pageable);

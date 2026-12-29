@@ -42,7 +42,6 @@ public class SecurityConfig {
                         .requestMatchers("/auth/refresh", "/auth/logout").permitAll()   // authenticated by the refresh cookie, not a JWT
                         .requestMatchers("/auth/logout-all").authenticated()                // needs a valid access token (denyAll() would otherwise close it)
                         .requestMatchers("/error").permitAll()
-                        .requestMatchers("/migrate-pass").permitAll()
                         // companies: public reads, everything else COMPANY (ownership is enforced in the controller/service)
                         .requestMatchers("/api/companies/me/**").hasRole("COMPANY")
                         .requestMatchers(GET, "/api/companies", "/api/companies/*").permitAll()
@@ -60,7 +59,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/applications/**").hasAnyRole("HIRING_MANAGER", "COMPANY")
                         // job postings: public reads, COMPANY / HIRING_MANAGER writes
                         .requestMatchers("/api/post-job/mine").hasAnyRole("HIRING_MANAGER", "COMPANY")
-                        .requestMatchers(GET, "/api/post-job/filter", "/api/post-job/*").permitAll()
+                        .requestMatchers(GET, "/api/post-job/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/post-job/filter").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/post-job").hasAnyRole("HIRING_MANAGER", "COMPANY")
                         .requestMatchers(HttpMethod.DELETE, "/api/post-job/*").hasAnyRole("HIRING_MANAGER", "COMPANY")

@@ -1,16 +1,18 @@
 server:
   port: 8081
 spring:
+  config:
+    import: optional:file:./application.local.yaml   # gitignored; this machine's secrets (see application.local.example.yaml)
   mail:
     host: smtp.gmail.com
     port: 587
-    username: akagami.no.shanks71821@gmail.com
-    password: waogsatyjbbmksevon
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
     name: Hirely
   datasource:
-    url: jdbc:postgresql://localhost:5432/hirely?reWriteBatchedInserts=true
-    username: user
-    password: password
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
@@ -21,7 +23,7 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: false
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     properties:
       hibernate:
@@ -62,7 +64,7 @@ app:
         - image/jpeg
         - image/webp
   jwt:
-    secret-base64: ZDLlXLDRfPqKkcYdZfXalFXYEvL5dxm2dbAUcdE83uy # atleast 256 bits
+    secret-base64: ${JWT_SECRET_BASE64}   # atleast 256 bits
     expirationMs: 900000   # access token: short-lived; sessions are kept alive by the refresh token
   refresh:
     ttl-days: 7            # absolute lifetime of a login session (not sliding)
@@ -78,4 +80,4 @@ logging:
   level:
     org:
       springframework:
-        security: DEBUG
+        security: INFO

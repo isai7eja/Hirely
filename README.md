@@ -504,7 +504,7 @@ npm run dev
 
 ### Database (local dev)
 
-The dev profile (`application.yaml`) connects to:
+The dev profile (`application.yaml`) reads credentials from a gitignored `application.local.yaml` (copy `application.local.example.yaml`) or environment variables, and connects to:
 - Host: `localhost:5432`
 - Database: `hirely`
 - Username: `user` / Password: `password`

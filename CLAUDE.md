@@ -16,7 +16,8 @@ When you finish work that adds or changes something architectural (auth, persist
 ## Commands
 
 ```bash
-# Backend (from repo root). Dev profile: port 8081, DB "hirely" on localhost:5432
+# Backend (from repo root). Dev profile: port 8081, DB "hirely" on localhost:5432.
+# Needs application.local.yaml (copy application.local.example.yaml) or the env vars it lists, or startup fails on unresolved ${...}.
 ./mvnw spring-boot:run
 ./mvnw test                      # only HirelyApplicationTests (context load) exists; it needs a reachable Postgres
 
@@ -69,10 +70,10 @@ Request flow: controller → service → repository → entity, with DTOs + MapS
 
 ## Gotchas and known problems (verified; full lists in `docs/`)
 
-- **`src/main/resources/application.yaml` is tracked and contains real credentials** (SMTP password, DB password, JWT secret). Never print, copy or commit those values; don't add more secrets to it. Prod reads env vars.
+- **Secrets live in `application.local.yaml` (repo root, gitignored)**, imported by `application.yaml` via `spring.config.import`; the tracked yaml has only `${ENV_VAR}` placeholders (`application.local.example.yaml` is the template). The old values are still in git history. Never print, copy or commit secret values, and don't put new ones in tracked files. Prod reads the same env vars.
 - `DELETE /api/post-job/{id}` has no ownership check: any logged-in user can delete any job.
 - `JwtFilter` parses claims outside its `try`, so an expired/malformed token is not a clean 401.
-- `/migrate-pass`, `TestController`, `TestMain` are leftovers. `JobSpecification` is dead code (references attributes that don't exist).
+- `JobSpecification` is dead code (references attributes that don't exist).
 - Resumes are saved to local disk (`uploads/`), which prevents running multiple instances. `hirely.db` files and `uploads/resumes/*` (candidate resumes = personal data) are tracked in git.
 - Upload text extraction (Tika) runs before file validation in `ResumeService.upload`.
 - The frontend logs the user out on **403 as well as 401** (`Frontend/src/lib/api.ts`).

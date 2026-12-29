@@ -1,0 +1,22 @@
+# Copy to application.local.yaml (gitignored) and fill in. Never commit real values.
+# Alternatively set the same values as environment variables (MAIL_USERNAME, MAIL_PASSWORD,
+# SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD, JWT_SECRET_BASE64).
+spring:
+  mail:
+    username: you@example.com
+    password: app-password-here
+  datasource:
+    url: jdbc:postgresql://localhost:5432/hirely
+    username: user
+    password: change-me
+  jpa:
+    show-sql: true          # opt-in SQL logging for local debugging (off in the committed default)
+app:
+  jwt:
+    # generate with: openssl rand -base64 32
+    secret-base64: REPLACE_WITH_BASE64_OF_AT_LEAST_32_RANDOM_BYTES
+logging:
+  level:
+    org:
+      springframework:
+        security: DEBUG     # opt-in; the committed default is INFO

@@ -69,7 +69,7 @@ Built with JJWT 0.12.6 in `security/JwtService`.
 | Lifetime | `app.jwt.expirationMs` = 86,400,000 ms (24 h) |
 | Claims | `sub` = email, `type` = `AccountType`, `userId`, `roles` (list of authority strings), `iat`, `exp` |
 | Refresh / revocation | **None.** A token is valid until it expires |
-| Secret source | `application.yaml` (dev) / `JWT_SECRET_BASE64` env var (`application-prod.yaml`) |
+| Secret source | `application.local.yaml` (gitignored, dev) / `JWT_SECRET_BASE64` env var (both profiles reference `${JWT_SECRET_BASE64}`) |
 
 ## 4. How a request is authenticated
 
@@ -186,17 +186,17 @@ Ordered roughly by severity. See [`scale.md`](scale.md) for the full audit and f
 
 | # | Gap | Where |
 |---|---|---|
-| 1 | **Secrets are committed**: the Gmail SMTP password, the dev DB password and the dev JWT signing secret are in tracked `application.yaml`. Anyone with repo access can mint valid dev tokens. Rotate them and move to env vars (the prod profile already uses env vars) | `src/main/resources/application.yaml` |
+| 1 | ~~**Secrets are committed**~~ **Fixed in code** on `fix/security-hygiene`: secrets live in the gitignored `application.local.yaml`, the tracked yaml has `${ENV_VAR}` placeholders. The old values are still in git history: rotate them (SMTP, DB, JWT secret) | `application.yaml`, `application.local.yaml` |
 | 2 | **Any authenticated user can delete any job posting.** `DELETE /api/post-job/{id}` has no account-type or ownership check and falls through to `anyRequest().authenticated()`; the cascade removes its applications | `apis/job/JobApi.deleteJobPosting` |
 | 3 | **Expired or malformed token isn't a clean 401.** `extractClaim` runs *outside* the filter's `try`, so `ExpiredJwtException` / `MalformedJwtException` propagate out of the filter (not run-tested; expect an error response rather than the JSON 401) | `security/JwtFilter` |
 | 4 | **No revocation, no refresh token**, 24 h lifetime. Logout is client-side only (`todo.txt` item) | `JwtService` |
 | 5 | **No rate limiting** on `/login/**` or `/signup/**` (credential stuffing; signup also triggers an email) | login APIs |
-| 6 | **Leftovers are public**: `/migrate-pass` is `permitAll` and `TestController` / `TestMain` are dead code | `SecurityConfig`, `apis/TestController` |
+| 6 | ~~**Leftovers are public**~~ **Fixed**: `/migrate-pass`, `TestController` and `TestMain` removed | `SecurityConfig` |
 | 7 | **Signup input isn't validated**: signup DTOs have no `@Valid`, so no email-format or password-strength rule. Also, `Company.email` and `HiringManager.email` have **no unique constraint** (only `Candidate.email` does), so duplicates are possible and `findByEmail` returning `Optional` would then throw | `dto/auth/*SignupRequest`, `models/company/*` |
 | 8 | **Object-level gap on hiring managers**: `GET /api/hiring-managers/{id}` has no ownership check, so any company or hiring manager can read any manager's record | `apis/company/HiringManagerApi` |
 | 9 | `JwtFilter` does one DB lookup per authenticated request, and parses the token three times | `JwtFilter`, `JwtService` |
 | 10 | `AuthenticationRequest.password` is annotated with `jakarta.annotation.Nonnull`, which is **not** a validation constraint, so `@Valid` doesn't reject a null password at the controller | `dto/auth/AuthenticationRequest` |
-| 11 | Dev profile logs `org.springframework.security` at DEBUG and `show-sql: true` | `application.yaml` |
+| 11 | ~~Dev profile logs `org.springframework.security` at DEBUG and `show-sql: true`~~ **Fixed**: off by default; opt in from `application.local.yaml` | `application.yaml` |
 | 12 | A `dev`-profile in-memory user bean with hard-coded credentials exists in `SecurityBeanConfig`. It only activates if `dev` is set as an active profile, so never enable that profile on a reachable host | `config/SecurityBeanConfig` |
 | 13 | Effective upload cap is **5 MB** (`spring.servlet.multipart.max-file-size`), lower than the 10 MB `app.upload.resume.max-file-size` the validator and README advertise | `application*.yaml` |
 | 14 | `AppRoles` enum is unused (roles are plain `ROLE_*` strings) | `security/AppRoles` |
