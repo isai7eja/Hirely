@@ -116,7 +116,7 @@ function JobsPage() {
         setTotalElements(res.totalElements);
         const initialJobId = search.jobId;
         if (!initialJobId && newJobs.length > 0) {
-          navigate({ search: (prev) => ({ ...prev, jobId: Number(newJobs[0].id) }), replace: true });
+          navigate({ search: (prev) => ({ ...prev, jobId: Number(newJobs[0].id) }), replace: true, resetScroll: false });
         } else if (newJobs.length === 0 && initialJobId) {
           navigate({ search: (prev) => ({ ...prev, jobId: undefined }), replace: true });
         }
@@ -352,7 +352,7 @@ function JobsPage() {
                     key={job.id}
                     job={job}
                     selected={Number(job.id) === search.jobId}
-                    onSelect={(j) => navigate({ search: (prev) => ({ ...prev, jobId: Number(j.id) }), replace: true })}
+                    onSelect={(j) => navigate({ search: (prev) => ({ ...prev, jobId: Number(j.id) }), replace: true, resetScroll: false })}
                     highlights={highlights}
                   />
                 );
