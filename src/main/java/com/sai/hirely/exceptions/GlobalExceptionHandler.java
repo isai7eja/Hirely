@@ -20,6 +20,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(com.sai.hirely.security.ratelimit.TooManyRequestsException.class)
+    public ResponseEntity<ErrorResponse> tooManyRequests(com.sai.hirely.security.ratelimit.TooManyRequestsException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", Long.toString(e.getRetryAfterSeconds()))
+                .body(new ErrorResponse(e.getMessage()));
+    }
+
     @ExceptionHandler({
             EntityNotFoundException.class,
     })

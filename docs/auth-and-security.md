@@ -152,6 +152,29 @@ check" window and the caller can't distinguish "doesn't exist" from "not yours".
   (`Frontend/src/start.ts`) separately enables TanStack's CSRF middleware for server functions.
 - **Sessions**: `SessionCreationPolicy.STATELESS`. No server-side session exists.
 
+## 6b. Rate limiting on login and signup
+
+`POST /login/*` and `POST /signup/*` are limited by `security/ratelimit/` (token buckets in Redis).
+
+| Rule | Key | Default | Stops |
+|---|---|---|---|
+| `login-ip` | client IP | 20 / 1 min | one machine trying many accounts |
+| `login-email` | account type + SHA-256 of the lower-cased email | 5 / 1 min | many machines trying one account |
+| `signup-ip` | client IP | 5 / 1 h | signup spam (each signup sends an email) |
+| `signup-email` | account type + email hash | 2 / 1 h | repeated signups for one address |
+
+- **How it works.** `AuthRateLimiter.check(...)` runs at the top of each login/signup method (the email is in the JSON body, so it can't run earlier).
+  It takes one token from the IP bucket and one from the email bucket; if either is empty it throws `TooManyRequestsException`, which becomes
+  `429` with `Retry-After`. The decision is a single Lua script (`redis/rate-limit.lua`), so it is atomic across threads and instances and uses Redis's clock.
+  A bucket holds `capacity` tokens and refills evenly over `window`, so "5 / 1 min" is a burst of 5, then one more every 12 s.
+- **Configurable.** `app.rate-limit.enabled` and `app.rate-limit.rules.<name>.{capacity,window}` in `application.yaml` / `application-prod.yaml`.
+  Rules you don't set keep the defaults in `RateLimitProperties`. Any rule name works for `RateLimiter.tryAcquire(rule, key)`, so adding a limit elsewhere is one config entry plus one call.
+- **IP and email are separate buckets on purpose.** A combined key would let an attacker rotate IPs and get a fresh counter per pair.
+- **Fails open.** If Redis is unreachable the request is allowed and a warning is logged (`spring.data.redis.timeout` is 500 ms, so it fails fast). Refresh-token calls still need Redis and will fail while it is down.
+- **Client IP.** `request.getRemoteAddr()`. Behind Nginx, prod sets `server.forward-headers-strategy: native`, so the IP comes from `X-Forwarded-For`; Nginx must send that header, and the app must not be reachable except through Nginx or the header can be spoofed.
+- **Not covered yet.** Per-user limits (apply, upload, post job), `/auth/refresh`, and the public job search. Nginx limits are a separate layer (nginx keeps its own counters in memory, not in Redis).
+- **A lockout side effect.** Someone can burn a victim's `login-email` budget by failing on purpose; the limit is a few minutes, not a permanent lock.
+
 ## 7. File upload security
 
 `service/valid/FileValidationService` runs before anything is **written to disk**, in this order:
@@ -190,7 +213,7 @@ Ordered roughly by severity. See [`scale.md`](scale.md) for the full audit and f
 | 2 | **Any authenticated user can delete any job posting.** `DELETE /api/post-job/{id}` has no account-type or ownership check and falls through to `anyRequest().authenticated()`; the cascade removes its applications | `apis/job/JobApi.deleteJobPosting` |
 | 3 | **Expired or malformed token isn't a clean 401.** `extractClaim` runs *outside* the filter's `try`, so `ExpiredJwtException` / `MalformedJwtException` propagate out of the filter (not run-tested; expect an error response rather than the JSON 401) | `security/JwtFilter` |
 | 4 | **No revocation, no refresh token**, 24 h lifetime. Logout is client-side only (`todo.txt` item) | `JwtService` |
-| 5 | **No rate limiting** on `/login/**` or `/signup/**` (credential stuffing; signup also triggers an email) | login APIs |
+| 5 | ~~**No rate limiting** on `/login/**` or `/signup/**`~~ **Fixed** on `feature/rate-limiting` (see §6b). Still open: per-user limits, `/auth/refresh`, job search | `security/ratelimit` |
 | 6 | ~~**Leftovers are public**~~ **Fixed**: `/migrate-pass`, `TestController` and `TestMain` removed | `SecurityConfig` |
 | 7 | **Signup input isn't validated**: signup DTOs have no `@Valid`, so no email-format or password-strength rule. Also, `Company.email` and `HiringManager.email` have **no unique constraint** (only `Candidate.email` does), so duplicates are possible and `findByEmail` returning `Optional` would then throw | `dto/auth/*SignupRequest`, `models/company/*` |
 | 8 | **Object-level gap on hiring managers**: `GET /api/hiring-managers/{id}` has no ownership check, so any company or hiring manager can read any manager's record | `apis/company/HiringManagerApi` |
