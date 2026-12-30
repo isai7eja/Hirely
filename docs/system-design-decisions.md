@@ -184,6 +184,16 @@ The seeded resume rows also have `stored_path` values like `/resumes/candidate_5
 
 ---
 
+## 15. Rate limiting login and signup
+
+**Decision.** Token buckets in Redis, one Lua script per decision, checked per IP and per account email on login and signup. Limits live in config (`app.rate-limit.rules`). Nginx will add a blunt per-IP layer in deployment.
+
+**Why.** Password guessing is per account, not per IP, so only the app (which can read the email) can stop a botnet on one victim; Nginx stops floods before they cost a thread or a bcrypt hash. Redis makes the count shared across instances, and the Lua script makes it atomic.
+
+**Trade-off.** Auth now leans harder on Redis. The limiter deliberately fails open so an outage doesn't block login, but refresh tokens also live in Redis and do not fail open. An attacker can burn a victim's email budget for a few minutes. IP limits can hit users behind one shared NAT.
+
+**Where.** `security/ratelimit/*`, `resources/redis/rate-limit.lua`, [`auth-and-security.md`](auth-and-security.md) §6b.
+
 ## Summary table
 
 | # | Decision | Chosen | Main cost |
@@ -202,3 +212,4 @@ The seeded resume rows also have `stored_path` values like `/resumes/candidate_5
 | 12 | Frontend | SSR + single API client | 403 logs users out |
 | 13 | Scaling | Measure first | Needs the experiments run |
 | 14 | Seeding | Hibernate schema + `seed.sql` + script | Destructive; seeded users can't log in |
+| 15 | Rate limiting | Redis token buckets (IP + email), fail open | Auth leans on Redis; shared-NAT users |

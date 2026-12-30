@@ -19,12 +19,14 @@ import org.springframework.web.bind.annotation.*;
 public class CompanyLoginApi {
     private final JwtService jwtService;
     private final com.sai.hirely.security.refresh.AuthSessionService sessions;
+    private final com.sai.hirely.security.ratelimit.AuthRateLimiter rateLimiter;
     private final UserDetailsService userDetailsService;
     private final DaoAuthenticationProvider authenticationProvider;
     private final com.sai.hirely.service.company.CompanyService companyService;
     private final com.sai.hirely.mappers.CompanyMapper companyMapper;
 
-    public CompanyLoginApi(com.sai.hirely.security.refresh.AuthSessionService sessions,
+    public CompanyLoginApi(com.sai.hirely.security.ratelimit.AuthRateLimiter rateLimiter,
+            com.sai.hirely.security.refresh.AuthSessionService sessions,
             JwtService jwtService,
                                  @Qualifier("companyDetailsService") UserDetailsService userDetailsService,
                                  @Qualifier("companyAuthenticationProvider") DaoAuthenticationProvider authenticationProvider,
@@ -32,6 +34,7 @@ public class CompanyLoginApi {
                                  com.sai.hirely.mappers.CompanyMapper companyMapper) {
         this.jwtService = jwtService;
         this.sessions = sessions;
+        this.rateLimiter = rateLimiter;
         this.userDetailsService = userDetailsService;
         this.authenticationProvider = authenticationProvider;
         this.companyService = companyService;
@@ -42,7 +45,9 @@ public class CompanyLoginApi {
     // Have to add company verification logic, for now accept every company login
     public ResponseEntity<AuthenticationResponse> companyLogin(
             @Valid @RequestBody AuthenticationRequest request,
+            jakarta.servlet.http.HttpServletRequest httpRequest,
             jakarta.servlet.http.HttpServletResponse response) {
+        rateLimiter.check(com.sai.hirely.security.ratelimit.AuthRateLimiter.LOGIN, com.sai.hirely.security.details.AccountType.COMPANY, httpRequest, request.username());
         Authentication auth = authenticationProvider.authenticate(new UsernamePasswordAuthenticationToken(
                 request.username(),request.password()
         ));
@@ -52,7 +57,9 @@ public class CompanyLoginApi {
     @PostMapping("/signup/company")
     public ResponseEntity<AuthenticationResponse> companySignUp(
             @RequestBody com.sai.hirely.dto.auth.CompanySignupRequest request,
+            jakarta.servlet.http.HttpServletRequest httpRequest,
             jakarta.servlet.http.HttpServletResponse response) {
+        rateLimiter.check(com.sai.hirely.security.ratelimit.AuthRateLimiter.SIGNUP, com.sai.hirely.security.details.AccountType.COMPANY, httpRequest, request.email());
         com.sai.hirely.models.company.Company savedCompany = companyService.addCompany(
             companyMapper.toEntity(request), 
             request.industryId(), 

@@ -17,17 +17,20 @@ import org.springframework.web.bind.annotation.*;
 public class HiringManagerLoginApi {
     private final JwtService jwtService;
     private final com.sai.hirely.security.refresh.AuthSessionService sessions;
+    private final com.sai.hirely.security.ratelimit.AuthRateLimiter rateLimiter;
     private final DaoAuthenticationProvider authenticationProvider;
     private final com.sai.hirely.service.company.HiringManagerService hiringManagerService;
     private final com.sai.hirely.mappers.HiringManagerMapper hiringManagerMapper;
 
-    public HiringManagerLoginApi(com.sai.hirely.security.refresh.AuthSessionService sessions,
+    public HiringManagerLoginApi(com.sai.hirely.security.ratelimit.AuthRateLimiter rateLimiter,
+            com.sai.hirely.security.refresh.AuthSessionService sessions,
             JwtService jwtService,
                              @Qualifier("hiringManagerAuthenticationProvider") DaoAuthenticationProvider authenticationProvider,
                              com.sai.hirely.service.company.HiringManagerService hiringManagerService,
                              com.sai.hirely.mappers.HiringManagerMapper hiringManagerMapper) {
         this.jwtService = jwtService;
         this.sessions = sessions;
+        this.rateLimiter = rateLimiter;
         this.authenticationProvider = authenticationProvider;
         this.hiringManagerService = hiringManagerService;
         this.hiringManagerMapper = hiringManagerMapper;
@@ -36,7 +39,9 @@ public class HiringManagerLoginApi {
     @PostMapping("/login/hiring-manager")
     public ResponseEntity<AuthenticationResponse> hiringManagerLogin(
             @Valid @RequestBody AuthenticationRequest request,
+            jakarta.servlet.http.HttpServletRequest httpRequest,
             jakarta.servlet.http.HttpServletResponse response) {
+        rateLimiter.check(com.sai.hirely.security.ratelimit.AuthRateLimiter.LOGIN, com.sai.hirely.security.details.AccountType.HIRING_MANAGER, httpRequest, request.username());
         Authentication auth = authenticationProvider.authenticate(new UsernamePasswordAuthenticationToken(
                 request.username(),request.password()
         ));
@@ -46,7 +51,9 @@ public class HiringManagerLoginApi {
     @PostMapping("/signup/hiring-manager")
     public ResponseEntity<AuthenticationResponse> hiringManagerSignUp(
             @RequestBody com.sai.hirely.dto.auth.HiringManagerSignupRequest request,
+            jakarta.servlet.http.HttpServletRequest httpRequest,
             jakarta.servlet.http.HttpServletResponse response) {
+        rateLimiter.check(com.sai.hirely.security.ratelimit.AuthRateLimiter.SIGNUP, com.sai.hirely.security.details.AccountType.HIRING_MANAGER, httpRequest, request.email());
         com.sai.hirely.models.company.HiringManager savedManager = hiringManagerService.addHiringManager(
                 hiringManagerMapper.toEntity(request),
                 request.departmentId()

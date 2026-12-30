@@ -1,4 +1,5 @@
 server:
+  forward-headers-strategy: native   # behind Nginx: use X-Forwarded-For/-Proto so rate limiting sees the client IP, not Nginx
   port: 8080 # match what Nginx proxy_pass expects
 
 spring:
@@ -41,6 +42,8 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      timeout: 500ms
+      connect-timeout: 500ms
       password: ${REDIS_PASSWORD:}
   servlet:
     multipart:
@@ -76,6 +79,13 @@ app:
   jwt:
     secret-base64: ${JWT_SECRET_BASE64}
     expirationMs: 900000   # access token: short-lived; sessions are kept alive by the refresh token
+  rate-limit:            # token buckets in Redis: "capacity" requests, refilled evenly over "window". See docs/auth-and-security.md
+    enabled: true
+    rules:
+      login-ip:     { capacity: 20, window: 1m }   # one machine, many accounts
+      login-email:  { capacity: 5,  window: 1m }   # many machines, one account
+      signup-ip:    { capacity: 5,  window: 1h }   # each signup sends an email
+      signup-email: { capacity: 2,  window: 1h }
   refresh:
     ttl-days: 7            # absolute lifetime of a login session (not sliding)
     reuse-grace-seconds: 10  # a just-used token replayed inside this window is rejected but does not revoke the family
